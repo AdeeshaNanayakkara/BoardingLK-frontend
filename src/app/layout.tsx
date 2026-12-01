@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Providers from "@/components/Providers";
 import "@/styles/globals.css";
 
 export const viewport: Viewport = {
@@ -43,7 +44,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="scroll-smooth antialiased">
       <body className="min-h-screen bg-white text-[#393a47] font-sans selection:bg-[#162b83] selection:text-white flex flex-col">
-        {children}
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

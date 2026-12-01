@@ -2,6 +2,8 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Search,
   PlusCircle,
@@ -10,26 +12,28 @@ import {
 } from "lucide-react";
 
 interface HeroSectionProps {
-  onSearch: (criteria: {
+  onSearch?: (criteria: {
     location: string;
     moveInDate: string;
     rentalType: string;
     genderPreference?: string;
     maxBudget?: string;
   }) => void;
-  onOpenListBoarding: () => void;
+  onOpenListBoarding?: () => void;
 }
 
 export default function HeroSection({
-  onSearch,
-  onOpenListBoarding,
+  onOpenListBoarding: _unusedOnOpenListBoarding,
 }: HeroSectionProps) {
+  void _unusedOnOpenListBoarding;
+  const router = useRouter();
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [selectedPlanTab, setSelectedPlanTab] = useState<
     "all" | "monthly" | "weekly" | "daily"
   >("all");
   const [location, setLocation] = useState("");
   const [moveInDate, setMoveInDate] = useState("");
+  const [checkOutDate, setCheckOutDate] = useState("");
   const [roomType, setRoomType] = useState("all");
   const [maxBudget, setMaxBudget] = useState("all");
 
@@ -46,25 +50,22 @@ export default function HeroSection({
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setShowSearchModal(false);
-    onSearch({
-      location: location.trim(),
-      moveInDate,
-      rentalType: selectedPlanTab,
-      genderPreference: roomType,
-      maxBudget,
-    });
+    const qs = new URLSearchParams();
+    if (location.trim()) qs.set("city", location.trim());
+    if (moveInDate && checkOutDate && checkOutDate > moveInDate) {
+      qs.set("check_in", moveInDate);
+      qs.set("check_out", checkOutDate);
+    }
+    if (selectedPlanTab !== "all") qs.set("duration_type", selectedPlanTab);
+    if (maxBudget !== "all") qs.set("max_price", maxBudget);
+    if (roomType !== "all") qs.set("search", roomType);
+    const query = qs.toString();
+    router.push(query ? `/listings?${query}` : "/listings");
   };
 
   const handleQuickCity = (city: string) => {
-    setLocation(city);
     setShowSearchModal(false);
-    onSearch({
-      location: city,
-      moveInDate,
-      rentalType: selectedPlanTab,
-      genderPreference: roomType,
-      maxBudget,
-    });
+    router.push(`/listings?city=${encodeURIComponent(city)}`);
   };
 
   const scrollToStays = () => {
@@ -107,25 +108,24 @@ export default function HeroSection({
           Discover comfortable and affordable boarding houses, student accommodations, and study suites across Sri Lanka with zero broker fees.
         </p>
 
-        {/* Centered Action Buttons (Video Tour removed) */}
+        {/* Centered Action Buttons */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto animate-fade-in-up delay-300">
-          {/* FIND BOARDING Button (Solid Navy Blue #162b83) */}
+          {/* FIND BOARDING Button */}
+          <Link
+            href="/listings"
+            className="w-full sm:w-auto bg-[#162b83] hover:bg-[#0f1e5c] text-white px-9 py-4 text-xs font-montserrat font-bold uppercase tracking-[0.14em] border border-[#162b83] transition-all shadow-lg hover:shadow-xl hover:scale-[1.02] cursor-pointer text-center"
+          >
+            FIND BOARDING
+          </Link>
+
+          {/* VIEW FEATURED Button */}
           <button
             type="button"
             onClick={scrollToStays}
-            className="w-full sm:w-auto bg-[#162b83] hover:bg-[#0f1e5c] text-white px-9 py-4 text-xs font-montserrat font-bold uppercase tracking-[0.14em] border border-[#162b83] transition-all shadow-lg hover:shadow-xl hover:scale-[1.02] cursor-pointer"
-          >
-            FIND BOARDING
-          </button>
-
-          {/* LIST YOUR BOARDING Button (Transparent with White Outline, Inactive on click) */}
-          <button
-            type="button"
-            onClick={() => {}}
             className="w-full sm:w-auto bg-transparent hover:bg-white hover:text-[#162b83] text-white border border-white/80 px-8 py-4 text-xs font-montserrat font-bold uppercase tracking-[0.14em] transition-all flex items-center justify-center gap-2.5 cursor-pointer hover:scale-[1.02]"
           >
             <PlusCircle className="w-3.5 h-3.5" />
-            <span>LIST YOUR BOARDING</span>
+            <span>FEATURED STAYS</span>
           </button>
         </div>
       </div>
@@ -142,7 +142,7 @@ export default function HeroSection({
               <button
                 key={city}
                 type="button"
-                onClick={() => {}}
+                onClick={() => handleQuickCity(city)}
                 className="px-2.5 py-1 rounded bg-white/10 hover:bg-white hover:text-[#162b83] border border-white/20 transition-all font-lato text-xs"
               >
                 {city}
@@ -152,7 +152,7 @@ export default function HeroSection({
 
           <button
             type="button"
-            onClick={() => {}}
+            onClick={() => setShowSearchModal(true)}
             className="font-montserrat font-bold uppercase tracking-wider text-[#187dee] hover:text-white transition-colors flex items-center gap-1.5"
           >
             <Search className="w-3.5 h-3.5" />
@@ -216,17 +216,31 @@ export default function HeroSection({
                   />
                 </div>
 
-                {/* Move-in Date (Booking.check_in_date) */}
-                <div>
-                  <label className="text-xs font-montserrat font-bold uppercase tracking-wider text-[#3d3234] block mb-1.5">
-                    Check-in Date
-                  </label>
-                  <input
-                    type="date"
-                    value={moveInDate}
-                    onChange={(e) => setMoveInDate(e.target.value)}
-                    className="w-full bg-[#f5f6f9] border border-[#e5e8ef] rounded px-3 py-2 text-xs text-[#393a47] focus:outline-none focus:border-[#162b83]"
-                  />
+                {/* Move-in / Check-out Dates */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-xs font-montserrat font-bold uppercase tracking-wider text-[#3d3234] block mb-1.5">
+                      Check-in
+                    </label>
+                    <input
+                      type="date"
+                      value={moveInDate}
+                      onChange={(e) => setMoveInDate(e.target.value)}
+                      className="w-full bg-[#f5f6f9] border border-[#e5e8ef] rounded px-2.5 py-2 text-xs text-[#393a47] focus:outline-none focus:border-[#162b83]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-montserrat font-bold uppercase tracking-wider text-[#3d3234] block mb-1.5">
+                      Check-out
+                    </label>
+                    <input
+                      type="date"
+                      value={checkOutDate}
+                      min={moveInDate || undefined}
+                      onChange={(e) => setCheckOutDate(e.target.value)}
+                      className="w-full bg-[#f5f6f9] border border-[#e5e8ef] rounded px-2.5 py-2 text-xs text-[#393a47] focus:outline-none focus:border-[#162b83]"
+                    />
+                  </div>
                 </div>
 
                 {/* Room Type (Room.room_type) */}

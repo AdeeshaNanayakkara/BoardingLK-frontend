@@ -3,23 +3,44 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Menu,
   X,
+  User as UserIcon,
+  LogOut,
+  LayoutDashboard,
+  Settings,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import SignOutConfirmModal from "@/components/SignOutConfirmModal";
+import { getDashboardPath } from "@/types/dashboard";
 
 interface NavbarProps {
   onOpenAuth: (tab: "login" | "register") => void;
-  onOpenListBoarding: () => void;
+  onOpenListBoarding?: () => void;
+  onOpenAccount?: () => void;
   onQuickSearch?: (location: string) => void;
+  solid?: boolean;
 }
 
 export default function Navbar({
   onOpenAuth,
   onOpenListBoarding,
+  onOpenAccount,
+  solid = false,
 }: NavbarProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { user, isAuthenticated, isLoading, logout } = useAuth();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const displayName =
+    user?.profile?.full_name || user?.email?.split("@")[0] || "Account";
+  const dashboardPath = getDashboardPath(user?.role);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -30,25 +51,39 @@ export default function Navbar({
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const scrollToSection = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
-    e.preventDefault();
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
-    }
+  const handleGoToDashboard = () => {
     setMobileMenuOpen(false);
+    router.push(dashboardPath);
   };
 
-  const scrollToTop = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  const handleLogout = () => {
     setMobileMenuOpen(false);
+    setSignOutOpen(true);
+  };
+
+  const handleConfirmLogout = async () => {
+    setSigningOut(true);
+    try {
+      await logout();
+      setSignOutOpen(false);
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  const handleLogoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    setMobileMenuOpen(false);
+    if (pathname === "/") {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   return (
+    <>
     <header
       className={`fixed top-0 left-0 right-0 z-50 w-full transition-all duration-300 ${
-        isScrolled
+        solid || isScrolled
           ? "bg-[#162b83]/95 backdrop-blur-md shadow-lg py-3 border-b border-white/10"
           : "bg-gradient-to-b from-black/80 via-black/40 to-transparent py-4 sm:py-5"
       }`}
@@ -58,7 +93,7 @@ export default function Navbar({
           {/* 1. BRAND LOGO PNG AS HOME BUTTON */}
           <Link
             href="/"
-            onClick={scrollToTop}
+            onClick={handleLogoClick}
             className="flex items-center shrink-0 group focus:outline-none transition-transform duration-200 hover:scale-105"
             aria-label="BoardingLK Home"
           >
@@ -75,48 +110,75 @@ export default function Navbar({
             </div>
           </Link>
 
-          {/* 2. CENTER NAVIGATION LINKS (HOW IT WORKS & REVIEWS REMOVED, LOGIN ADDED NEXT TO FAQ) */}
+          {/* 2. CENTER NAVIGATION LINKS */}
           <nav className="hidden lg:flex items-center gap-6 xl:gap-8 shrink-0">
-            <a
-              href="#featured-listings"
-              onClick={(e) => scrollToSection(e, "featured-listings")}
+            <Link
+              href="/listings"
               className="text-xs font-montserrat font-bold uppercase tracking-[0.14em] text-white/90 hover:text-white transition-colors py-1 whitespace-nowrap"
             >
               ROOMS & BOARDINGS
-            </a>
+            </Link>
 
-            <a
-              href="#rental-plans"
-              onClick={(e) => scrollToSection(e, "rental-plans")}
+            <Link
+              href="/#rental-plans"
               className="text-xs font-montserrat font-bold uppercase tracking-[0.14em] text-white/90 hover:text-white transition-colors py-1 whitespace-nowrap"
             >
               RENTAL PLANS
-            </a>
+            </Link>
 
-            <a
-              href="#faq"
-              onClick={(e) => scrollToSection(e, "faq")}
+            <Link
+              href="/#faq"
               className="text-xs font-montserrat font-bold uppercase tracking-[0.14em] text-white/90 hover:text-white transition-colors py-1 whitespace-nowrap"
             >
               FAQ
-            </a>
+            </Link>
 
-            <button
-              type="button"
-              onClick={() => {}}
-              className="text-xs font-montserrat font-bold uppercase tracking-[0.14em] text-white/90 hover:text-white transition-colors py-1 whitespace-nowrap"
-            >
-              LOGIN
-            </button>
+            {isAuthenticated && user ? (
+              <div className="flex items-center gap-2">
+                <Link
+                  href={dashboardPath}
+                  title={`Open ${user.role} dashboard`}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-montserrat font-bold tracking-wide text-white transition-all"
+                >
+                  <span className="w-5 h-5 rounded-full bg-white text-[#162b83] flex items-center justify-center text-[10px] font-extrabold uppercase">
+                    {displayName.charAt(0)}
+                  </span>
+                  <span className="max-w-[140px] truncate normal-case">
+                    {displayName}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-white/20 text-[9px] uppercase tracking-wider">
+                    {user.role}
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Sign Out"
+                  aria-label="Sign Out"
+                  className="p-1.5 rounded-full bg-white/10 hover:bg-red-500/80 border border-white/20 text-white transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => onOpenAuth("login")}
+                className="text-xs font-montserrat font-bold uppercase tracking-[0.14em] text-white/90 hover:text-white transition-colors py-1 whitespace-nowrap disabled:opacity-50"
+              >
+                LOGIN
+              </button>
+            )}
           </nav>
 
           {/* 3. RIGHT SECTION: LIST PROPERTY & SOCIAL MEDIA ICONS AT THE RIGHT CORNER */}
           <div className="hidden md:flex items-center gap-5 text-white shrink-0">
-            {/* List Property Action Button (Inactive on click) */}
+            {/* List Property Action Button */}
             <button
               type="button"
-              onClick={() => {}}
-              className="px-3.5 py-1.5 text-[11px] font-montserrat font-bold uppercase tracking-[0.1em] text-white border border-white/40 hover:bg-white hover:text-[#162b83] transition-all rounded-xs shadow-sm"
+              onClick={() => onOpenListBoarding?.()}
+              className="px-3.5 py-1.5 text-[11px] font-montserrat font-bold uppercase tracking-[0.1em] text-white border border-white/40 hover:bg-white hover:text-[#162b83] transition-all rounded-xs shadow-sm cursor-pointer"
             >
               + List Property
             </button>
@@ -181,13 +243,25 @@ export default function Navbar({
 
           {/* 4. MOBILE HAMBURGER BUTTON */}
           <div className="flex lg:hidden items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {}}
-              className="text-[11px] font-montserrat font-bold uppercase tracking-wider text-white border border-white/40 px-2.5 py-1"
-            >
-              Login
-            </button>
+            {isAuthenticated && user ? (
+              <button
+                type="button"
+                onClick={handleGoToDashboard}
+                className="inline-flex items-center gap-1.5 text-[11px] font-montserrat font-bold text-white border border-white/40 px-2.5 py-1 rounded-full"
+              >
+                <UserIcon className="w-3 h-3" />
+                <span className="max-w-[90px] truncate">{displayName}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => onOpenAuth("login")}
+                className="text-[11px] font-montserrat font-bold uppercase tracking-wider text-white border border-white/40 px-2.5 py-1 disabled:opacity-50"
+              >
+                Login
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -204,39 +278,85 @@ export default function Navbar({
       {mobileMenuOpen && (
         <div className="lg:hidden bg-[#162b83] border-t border-white/10 px-6 py-6 shadow-2xl animate-fadeIn text-white">
           <div className="flex flex-col space-y-3.5">
-            <a
-              href="#featured-listings"
-              onClick={(e) => scrollToSection(e, "featured-listings")}
+            <Link
+              href="/listings"
+              onClick={() => setMobileMenuOpen(false)}
               className="font-montserrat text-xs font-bold uppercase tracking-[0.15em] py-1 border-b border-white/10"
             >
               ROOMS & BOARDINGS
-            </a>
-            <a
-              href="#rental-plans"
-              onClick={(e) => scrollToSection(e, "rental-plans")}
+            </Link>
+            <Link
+              href="/#rental-plans"
+              onClick={() => setMobileMenuOpen(false)}
               className="font-montserrat text-xs font-bold uppercase tracking-[0.15em] py-1 border-b border-white/10"
             >
               RENTAL PLANS
-            </a>
-            <a
-              href="#faq"
-              onClick={(e) => scrollToSection(e, "faq")}
+            </Link>
+            <Link
+              href="/#faq"
+              onClick={() => setMobileMenuOpen(false)}
               className="font-montserrat text-xs font-bold uppercase tracking-[0.15em] py-1 border-b border-white/10"
             >
               FAQ
-            </a>
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              className="font-montserrat text-xs font-bold uppercase tracking-[0.15em] py-1 border-b border-white/10 text-left"
-            >
-              LOGIN
-            </button>
+            </Link>
+            {isAuthenticated && user ? (
+              <>
+                <div className="py-2 border-b border-white/10">
+                  <div className="font-montserrat text-xs font-bold">
+                    {displayName}
+                  </div>
+                  <div className="font-lato text-[11px] text-white/75">
+                    {user.email} • {user.role.toUpperCase()}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleGoToDashboard}
+                  className="font-montserrat text-xs font-bold uppercase tracking-[0.15em] py-1 border-b border-white/10 text-left flex items-center gap-2"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  {user.role.toUpperCase()} DASHBOARD
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenAccount?.();
+                  }}
+                  className="font-montserrat text-xs font-bold uppercase tracking-[0.15em] py-1 border-b border-white/10 text-left flex items-center gap-2"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                  MY ACCOUNT & PROFILE
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="font-montserrat text-xs font-bold uppercase tracking-[0.15em] py-1 border-b border-white/10 text-left text-red-200 flex items-center gap-2"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  SIGN OUT
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenAuth("login");
+                }}
+                className="font-montserrat text-xs font-bold uppercase tracking-[0.15em] py-1 border-b border-white/10 text-left"
+              >
+                LOGIN / REGISTER
+              </button>
+            )}
 
             <div className="pt-3 flex flex-col gap-3">
               <button
                 type="button"
-                onClick={() => setMobileMenuOpen(false)}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenListBoarding?.();
+                }}
                 className="w-full bg-white text-[#162b83] py-3 text-xs font-montserrat font-bold uppercase tracking-widest"
               >
                 + LIST YOUR PROPERTY
@@ -270,5 +390,13 @@ export default function Navbar({
         </div>
       )}
     </header>
+    <SignOutConfirmModal
+      isOpen={signOutOpen}
+      loading={signingOut}
+      userEmail={user?.email}
+      onCancel={() => setSignOutOpen(false)}
+      onConfirm={handleConfirmLogout}
+    />
+    </>
   );
 }

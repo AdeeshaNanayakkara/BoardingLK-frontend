@@ -70,8 +70,8 @@ export default function OwnerBannerSection({
                 </p>
                 <button
                   type="button"
-                  onClick={() => {}}
-                  className="w-full py-3.5 px-6 rounded-xl bg-white text-[#162b83] hover:bg-[#f0f3ff] font-montserrat font-bold text-xs uppercase tracking-wider transition-all duration-200 shadow-lg hover:shadow-xl hover:scale-[1.02] flex items-center justify-center gap-2"
+                  onClick={onOpenListBoarding}
+                  className="w-full py-3.5 px-6 rounded-xl bg-white text-[#162b83] hover:bg-[#f0f3ff] font-montserrat font-bold text-xs uppercase tracking-wider transition-all duration-200 shadow-lg hover:shadow-xl hover:scale-[1.02] flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <PlusCircle className="w-4 h-4" />
                   List Your Property Now

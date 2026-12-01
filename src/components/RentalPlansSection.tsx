@@ -2,13 +2,17 @@
 
 import React from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { Clock, CalendarDays, Home, ArrowRight, Check } from "lucide-react";
 
 interface RentalPlansSectionProps {
-  onExplorePlan: (planType: "daily" | "weekly" | "monthly") => void;
+  onExplorePlan?: (planType: "daily" | "weekly" | "monthly") => void;
 }
 
-export default function RentalPlansSection({ onExplorePlan }: RentalPlansSectionProps) {
+export default function RentalPlansSection({
+  onExplorePlan: _unusedOnExplorePlan,
+}: RentalPlansSectionProps) {
+  void _unusedOnExplorePlan;
   const plans = [
     {
       id: "daily" as const,
@@ -166,10 +170,9 @@ export default function RentalPlansSection({ onExplorePlan }: RentalPlansSection
                     </ul>
                   </div>
 
-                  {/* Explore Button (Inactive on click) */}
-                  <button
-                    type="button"
-                    onClick={() => {}}
+                  {/* Explore Button */}
+                  <Link
+                    href={`/listings?duration_type=${plan.id}`}
                     className={`w-full py-3 px-4 rounded-lg font-montserrat text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${
                       plan.featured
                         ? "btn-mountain-primary shadow-sm"
@@ -178,7 +181,7 @@ export default function RentalPlansSection({ onExplorePlan }: RentalPlansSection
                   >
                     <span>Explore {plan.name}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  </Link>
                 </div>
               </div>
             );

@@ -2,21 +2,35 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
   X,
   Building2,
-  PlusCircle,
   MapPin,
   Star,
   CheckCircle2,
-  User,
-  ShieldCheck,
+  AlertCircle,
+  Loader2,
+  LogIn,
+  UserPlus,
+  ArrowRight,
 } from "lucide-react";
 import { BOARDING_LISTINGS } from "@/lib/boardingData";
+import { useAuth } from "@/context/AuthContext";
+import { ApiError } from "@/lib/api";
+import type { Gender } from "@/types/auth";
+
+export interface AuthModalState {
+  isOpen: boolean;
+  tab: "login" | "register";
+  defaultRole?: "customer" | "landlord";
+  landlordFlow?: boolean;
+}
 
 interface ModalsProps {
-  authModal: { isOpen: boolean; tab: "login" | "register" } | null;
+  authModal: AuthModalState | null;
   onCloseAuth: () => void;
+  onOpenAuth?: (modal: Omit<AuthModalState, "isOpen">) => void;
   listBoardingOpen: boolean;
   onCloseListBoarding: () => void;
   searchExplorer: {
@@ -34,6 +48,7 @@ interface ModalsProps {
 export default function Modals({
   authModal,
   onCloseAuth,
+  onOpenAuth,
   listBoardingOpen,
   onCloseListBoarding,
   searchExplorer,
@@ -41,31 +56,8 @@ export default function Modals({
   infoModal,
   onCloseInfoModal,
 }: ModalsProps) {
-  // Auth state
-  const [authTab, setAuthTab] = useState<"login" | "register">(
-    authModal?.tab || "login"
-  );
-  const [authEmail, setAuthEmail] = useState("");
-  const [authPassword, setAuthPassword] = useState("");
-  const [authFullName, setAuthFullName] = useState("");
-  const [authPhone, setAuthPhone] = useState("");
-  const [authNic, setAuthNic] = useState("");
-  const [authRole, setAuthRole] = useState<"customer" | "landlord">("customer");
-  const [authSuccess, setAuthSuccess] = useState(false);
-
-  // List boarding state (Landlord, BoardingHouse, Room, RoomRentalPlan)
-  const [ownerFullName, setOwnerFullName] = useState("");
-  const [ownerPhone, setOwnerPhone] = useState("");
-  const [ownerNic, setOwnerNic] = useState("");
-  const [boardingName, setBoardingName] = useState("");
-  const [boardingCity, setBoardingCity] = useState("Colombo");
-  const [boardingAddress, setBoardingAddress] = useState("");
-  const [roomNumber, setRoomNumber] = useState("Room 101");
-  const [roomType, setRoomType] = useState("Single Room");
-  const [roomCapacity, setRoomCapacity] = useState(1);
-  const [planType, setPlanType] = useState<"daily" | "weekly" | "monthly">("monthly");
-  const [planPrice, setPlanPrice] = useState("20000");
-  const [ownerSubmitted, setOwnerSubmitted] = useState(false);
+  const router = useRouter();
+  const { user } = useAuth();
 
   // Explorer state
   const [selectedBookingItem, setSelectedBookingItem] = useState<string | null>(null);
@@ -75,377 +67,114 @@ export default function Modals({
     <>
       {/* 1. AUTH MODAL (LOGIN / REGISTER) */}
       {authModal?.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative border border-[#e5e8ef]">
-            <button
-              onClick={onCloseAuth}
-              className="absolute top-4 right-4 text-[#818181] hover:text-[#162b83] p-1.5 rounded-full hover:bg-gray-100 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {/* Logo */}
-            <div className="flex items-center gap-2 mb-6">
-              <div className="w-8 h-8 rounded bg-[#162b83] text-white flex items-center justify-center">
-                <Building2 className="w-4 h-4" />
-              </div>
-              <span className="font-montserrat font-bold text-lg text-[#162b83]">
-                BoardingLK
-              </span>
-            </div>
-
-            {authSuccess ? (
-              <div className="text-center py-6">
-                <div className="w-14 h-14 rounded-full bg-[#eef2ff] text-[#162b83] flex items-center justify-center mx-auto mb-4">
-                  <CheckCircle2 className="w-8 h-8" />
-                </div>
-                <h3 className="font-montserrat font-bold text-xl text-[#393a47] mb-2">
-                  Welcome to BoardingLK!
-                </h3>
-                <p className="font-lato text-sm text-[#626262] mb-6">
-                  You have successfully {authTab === "login" ? "logged in" : "registered as a " + authRole}.
-                </p>
-                <button
-                  onClick={() => {
-                    setAuthSuccess(false);
-                    onCloseAuth();
-                  }}
-                  className="btn-mountain-primary w-full py-2.5 rounded-lg text-xs"
-                >
-                  Continue
-                </button>
-              </div>
-            ) : (
-              <>
-                {/* Tabs */}
-                <div className="flex border-b border-[#e5e8ef] mb-6">
-                  <button
-                    onClick={() => setAuthTab("login")}
-                    className={`flex-1 pb-3 font-montserrat font-bold text-xs uppercase tracking-wider text-center transition-colors relative ${
-                      authTab === "login"
-                        ? "text-[#162b83] after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-0.5 after:bg-[#162b83]"
-                        : "text-[#818181] hover:text-[#393a47]"
-                    }`}
-                  >
-                    Login
-                  </button>
-                  <button
-                    onClick={() => setAuthTab("register")}
-                    className={`flex-1 pb-3 font-montserrat font-bold text-xs uppercase tracking-wider text-center transition-colors relative ${
-                      authTab === "register"
-                        ? "text-[#162b83] after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-0.5 after:bg-[#162b83]"
-                        : "text-[#818181] hover:text-[#393a47]"
-                    }`}
-                  >
-                    Register
-                  </button>
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    setAuthSuccess(true);
-                  }}
-                  className="space-y-3.5"
-                >
-                  {authTab === "register" && (
-                    <>
-                      <div>
-                        <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
-                          Role (User Table)
-                        </label>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setAuthRole("customer")}
-                            className={`py-2 text-xs font-montserrat font-semibold rounded-lg border text-center transition-all ${
-                              authRole === "customer"
-                                ? "bg-[#162b83] text-white border-[#162b83]"
-                                : "bg-[#f8f9fc] text-[#393a47] border-[#e5e8ef]"
-                            }`}
-                          >
-                            Customer (Tenant)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setAuthRole("landlord")}
-                            className={`py-2 text-xs font-montserrat font-semibold rounded-lg border text-center transition-all ${
-                              authRole === "landlord"
-                                ? "bg-[#162b83] text-white border-[#162b83]"
-                                : "bg-[#f8f9fc] text-[#393a47] border-[#e5e8ef]"
-                            }`}
-                          >
-                            Landlord (Owner)
-                          </button>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
-                          Full Name
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={authFullName}
-                          onChange={(e) => setAuthFullName(e.target.value)}
-                          placeholder="e.g. Kasun Perera"
-                          className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3.5 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
-                            Phone
-                          </label>
-                          <input
-                            type="tel"
-                            required
-                            value={authPhone}
-                            onChange={(e) => setAuthPhone(e.target.value)}
-                            placeholder="077 123 4567"
-                            className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
-                            NIC
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={authNic}
-                            onChange={(e) => setAuthNic(e.target.value)}
-                            placeholder="199512345678"
-                            className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
-                          />
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  <div>
-                    <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
-                      Email Address (User.email)
-                    </label>
-                    <input
-                      type="email"
-                      required
-                      value={authEmail}
-                      onChange={(e) => setAuthEmail(e.target.value)}
-                      placeholder="name@example.com"
-                      className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3.5 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
-                      Password (User.password_hash)
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      value={authPassword}
-                      onChange={(e) => setAuthPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3.5 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full btn-mountain-primary py-3 rounded-lg text-xs mt-2"
-                  >
-                    {authTab === "login" ? "Sign In" : "Register Account"}
-                  </button>
-                </form>
-              </>
-            )}
-          </div>
-        </div>
+        <AuthModalDialog
+          key={`${authModal.tab}-${authModal.defaultRole || "customer"}-${authModal.landlordFlow ? "ll" : "std"}`}
+          initialTab={authModal.tab}
+          defaultRole={authModal.defaultRole}
+          landlordFlow={authModal.landlordFlow}
+          onClose={onCloseAuth}
+        />
       )}
 
-      {/* 2. LIST YOUR BOARDING MODAL (FOR LANDLORDS) */}
+      {/* 2. LIST YOUR BOARDING GATE MODAL (FOR LANDLORDS) */}
       {listBoardingOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fadeIn overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl relative border border-[#e5e8ef] my-8 max-h-[92vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative border border-[#e5e8ef] my-8">
             <button
+              type="button"
               onClick={onCloseListBoarding}
+              aria-label="Close list boarding modal"
               className="absolute top-4 right-4 text-[#818181] hover:text-[#162b83] p-1.5 rounded-full hover:bg-gray-100 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2 mb-2">
-              <span className="p-1.5 rounded-md bg-[#eef2ff] text-[#162b83]">
-                <PlusCircle className="w-5 h-5" />
+            <div className="flex items-center gap-2.5 mb-3">
+              <span className="p-2 rounded-xl bg-[#eef2ff] text-[#162b83]">
+                <Building2 className="w-5 h-5" />
               </span>
-              <h3 className="font-montserrat font-bold text-xl text-[#393a47] uppercase tracking-tight">
-                List Boarding & Room
-              </h3>
+              <div>
+                <h3 className="font-montserrat font-extrabold text-lg text-[#393a47] uppercase tracking-tight">
+                  List Your Property
+                </h3>
+                <p className="font-lato text-[11px] text-[#818181]">
+                  BoardingLK Landlord Onboarding
+                </p>
+              </div>
             </div>
-            <p className="font-lato text-xs text-[#626262] mb-6">
-              Create Landlord, BoardingHouse, Room & RoomRentalPlan database records.
-            </p>
 
-            {ownerSubmitted ? (
-              <div className="text-center py-8">
-                <div className="w-16 h-16 rounded-full bg-[#eef2ff] text-[#162b83] flex items-center justify-center mx-auto mb-4">
-                  <CheckCircle2 className="w-10 h-10" />
-                </div>
-                <h4 className="font-montserrat font-bold text-lg text-[#393a47] mb-2">
-                  Boarding House Listed!
-                </h4>
-                <p className="font-lato text-sm text-[#626262] mb-6">
-                  <strong>{boardingName}</strong> ({roomNumber}) has been added under Landlord <strong>{ownerFullName}</strong>.
+            {user?.role === "landlord" ? (
+              <div className="space-y-4 pt-2">
+                <p className="font-lato text-sm text-[#4a4c5d] leading-relaxed">
+                  You are signed in as Landlord{" "}
+                  <strong>{user.profile?.full_name || user.email}</strong>. Ready
+                  to add a new boarding house?
                 </p>
                 <button
+                  type="button"
                   onClick={() => {
-                    setOwnerSubmitted(false);
                     onCloseListBoarding();
+                    router.push("/dashboard/landlord?action=add");
                   }}
-                  className="btn-mountain-primary w-full py-2.5 rounded-lg text-xs"
+                  className="btn-mountain-primary w-full py-3 rounded-xl text-xs font-montserrat font-bold uppercase inline-flex items-center justify-center gap-2"
                 >
-                  Done
+                  Continue to Add Boarding House{" "}
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setOwnerSubmitted(true);
-                }}
-                className="space-y-4"
-              >
-                {/* Landlord Section */}
-                <div className="p-3 bg-[#f8f9fc] rounded-lg border border-[#e5e8ef] space-y-2.5">
-                  <span className="text-[11px] font-montserrat font-bold uppercase tracking-wider text-[#162b83] block">
-                    1. Landlord Information
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Landlord Name"
-                      value={ownerFullName}
-                      onChange={(e) => setOwnerFullName(e.target.value)}
-                      className="bg-white border border-[#e5e8ef] rounded px-3 py-2 text-xs font-lato"
-                    />
-                    <input
-                      type="text"
-                      required
-                      placeholder="NIC Number"
-                      value={ownerNic}
-                      onChange={(e) => setOwnerNic(e.target.value)}
-                      className="bg-white border border-[#e5e8ef] rounded px-3 py-2 text-xs font-lato"
-                    />
-                  </div>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="Contact Phone Number"
-                    value={ownerPhone}
-                    onChange={(e) => setOwnerPhone(e.target.value)}
-                    className="w-full bg-white border border-[#e5e8ef] rounded px-3 py-2 text-xs font-lato"
-                  />
+              <div className="space-y-4 pt-1">
+                <div className="p-3.5 rounded-xl bg-[#eef2ff] border border-[#162b83]/20 text-xs font-lato text-[#162b83] leading-relaxed">
+                  {user ? (
+                    <>
+                      You are currently signed in as{" "}
+                      <strong>{user.email}</strong> ({user.role}). Please log in
+                      as a <strong>Landlord</strong> or register as a{" "}
+                      <strong>Landlord</strong> to add a boarding house.
+                    </>
+                  ) : (
+                    <>
+                      Please log in as a <strong>Landlord</strong> or register
+                      as a <strong>Landlord</strong> to list and manage your
+                      boarding house on BoardingLK.
+                    </>
+                  )}
                 </div>
 
-                {/* BoardingHouse Section */}
-                <div className="p-3 bg-[#f8f9fc] rounded-lg border border-[#e5e8ef] space-y-2.5">
-                  <span className="text-[11px] font-montserrat font-bold uppercase tracking-wider text-[#162b83] block">
-                    2. Boarding House Details
-                  </span>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Boarding House Name (e.g. Royal Palm Residence)"
-                    value={boardingName}
-                    onChange={(e) => setBoardingName(e.target.value)}
-                    className="w-full bg-white border border-[#e5e8ef] rounded px-3 py-2 text-xs font-lato"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      required
-                      placeholder="City (e.g. Colombo, Moratuwa)"
-                      value={boardingCity}
-                      onChange={(e) => setBoardingCity(e.target.value)}
-                      className="bg-white border border-[#e5e8ef] rounded px-3 py-2 text-xs font-lato"
-                    />
-                    <input
-                      type="text"
-                      required
-                      placeholder="Address"
-                      value={boardingAddress}
-                      onChange={(e) => setBoardingAddress(e.target.value)}
-                      className="bg-white border border-[#e5e8ef] rounded px-3 py-2 text-xs font-lato"
-                    />
-                  </div>
+                <div className="grid grid-cols-1 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseListBoarding();
+                      onOpenAuth?.({
+                        tab: "login",
+                        defaultRole: "landlord",
+                        landlordFlow: true,
+                      });
+                    }}
+                    className="btn-mountain-primary w-full py-3 rounded-xl text-xs font-montserrat font-bold uppercase inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    Log in as Landlord
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseListBoarding();
+                      onOpenAuth?.({
+                        tab: "register",
+                        defaultRole: "landlord",
+                        landlordFlow: true,
+                      });
+                    }}
+                    className="w-full py-3 rounded-xl text-xs font-montserrat font-bold uppercase border-2 border-[#162b83] text-[#162b83] hover:bg-[#eef2ff] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    Register as Landlord
+                  </button>
                 </div>
-
-                {/* Room & Pricing Section */}
-                <div className="p-3 bg-[#f8f9fc] rounded-lg border border-[#e5e8ef] space-y-2.5">
-                  <span className="text-[11px] font-montserrat font-bold uppercase tracking-wider text-[#162b83] block">
-                    3. Room & Rental Plan
-                  </span>
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Room No (e.g. Rm 101)"
-                      value={roomNumber}
-                      onChange={(e) => setRoomNumber(e.target.value)}
-                      className="bg-white border border-[#e5e8ef] rounded px-2.5 py-2 text-xs font-lato"
-                    />
-                    <select
-                      value={roomType}
-                      onChange={(e) => setRoomType(e.target.value)}
-                      className="bg-white border border-[#e5e8ef] rounded px-2 py-2 text-xs font-lato"
-                    >
-                      <option value="Single Room">Single Room</option>
-                      <option value="Shared Room">Shared Room</option>
-                      <option value="Studio Apartment">Studio Apartment</option>
-                      <option value="Master Suite">Master Suite</option>
-                    </select>
-                    <input
-                      type="number"
-                      min="1"
-                      placeholder="Capacity"
-                      value={roomCapacity}
-                      onChange={(e) => setRoomCapacity(parseInt(e.target.value) || 1)}
-                      className="bg-white border border-[#e5e8ef] rounded px-2.5 py-2 text-xs font-lato"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={planType}
-                      onChange={(e) => setPlanType(e.target.value as any)}
-                      className="bg-white border border-[#e5e8ef] rounded px-2.5 py-2 text-xs font-lato"
-                    >
-                      <option value="daily">Daily Rental Plan</option>
-                      <option value="weekly">Weekly Rental Plan</option>
-                      <option value="monthly">Monthly Rental Plan</option>
-                    </select>
-                    <input
-                      type="number"
-                      required
-                      placeholder="Price (LKR)"
-                      value={planPrice}
-                      onChange={(e) => setPlanPrice(e.target.value)}
-                      className="bg-white border border-[#e5e8ef] rounded px-2.5 py-2 text-xs font-lato"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  className="btn-mountain-primary w-full py-3 rounded-lg text-xs"
-                >
-                  Save Boarding & Room Record
-                </button>
-              </form>
+              </div>
             )}
           </div>
         </div>
@@ -596,5 +325,421 @@ export default function Modals({
         </div>
       )}
     </>
+  );
+}
+
+function AuthModalDialog({
+  initialTab,
+  defaultRole,
+  landlordFlow,
+  onClose,
+}: {
+  initialTab: "login" | "register";
+  defaultRole?: "customer" | "landlord";
+  landlordFlow?: boolean;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const { login, register, user } = useAuth();
+  const [authTab, setAuthTab] = useState<"login" | "register">(initialTab);
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authFullName, setAuthFullName] = useState("");
+  const [authPhone, setAuthPhone] = useState("");
+  const [authNic, setAuthNic] = useState("");
+  const [authRole, setAuthRole] = useState<"customer" | "landlord">(
+    defaultRole || "customer"
+  );
+  const [authGender, setAuthGender] = useState<"" | Gender>("");
+  const [authDob, setAuthDob] = useState("");
+  const [authAddress, setAuthAddress] = useState("");
+  const [authDescription, setAuthDescription] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authSuccess, setAuthSuccess] = useState(false);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+
+    const email = authEmail.trim();
+    if (!email || !authPassword) {
+      setAuthError("Email and password are required.");
+      return;
+    }
+
+    if (authTab === "register" && authPassword.length < 6) {
+      setAuthError("Password must be at least 6 characters long.");
+      return;
+    }
+
+    setAuthLoading(true);
+    try {
+      const authedUser =
+        authTab === "login"
+          ? await login({ email, password: authPassword })
+          : await register({
+              email,
+              password: authPassword,
+              role: authRole,
+              full_name: authFullName.trim(),
+              phone: authPhone.trim(),
+              nic: authNic.trim(),
+              ...(authRole === "customer"
+                ? {
+                    ...(authGender ? { gender: authGender } : {}),
+                    ...(authDob ? { date_of_birth: authDob } : {}),
+                    ...(authAddress.trim()
+                      ? { address: authAddress.trim() }
+                      : {}),
+                  }
+                : {
+                    ...(authDescription.trim()
+                      ? { description: authDescription.trim() }
+                      : {}),
+                  }),
+            });
+
+      setAuthPassword("");
+
+      if (landlordFlow) {
+        if (authedUser.role === "landlord") {
+          onClose();
+          router.push("/dashboard/landlord?action=add");
+          return;
+        }
+        setAuthError(
+          `Signed in as ${authedUser.role}. Please log in with a Landlord account or switch to Register as Landlord to add a boarding house.`
+        );
+        return;
+      }
+
+      setAuthSuccess(true);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setAuthError(err.message);
+      } else if (err instanceof Error) {
+        setAuthError(err.message);
+      } else {
+        setAuthError("Authentication failed. Please try again.");
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fadeIn overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative border border-[#e5e8ef] my-6 max-h-[92vh] overflow-y-auto">
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute top-4 right-4 text-[#818181] hover:text-[#162b83] p-1.5 rounded-full hover:bg-gray-100 transition-colors"
+          aria-label="Close authentication modal"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
+        {/* Logo */}
+        <div className="flex items-center gap-2 mb-4">
+          <div className="w-8 h-8 rounded bg-[#162b83] text-white flex items-center justify-center">
+            <Building2 className="w-4 h-4" />
+          </div>
+          <span className="font-montserrat font-bold text-lg text-[#162b83]">
+            BoardingLK
+          </span>
+        </div>
+
+        {landlordFlow && !authSuccess && (
+          <div className="mb-4 p-3 rounded-lg bg-[#eef2ff] border border-[#162b83]/20 text-xs font-lato text-[#162b83]">
+            <strong>List Your Boarding House:</strong> Please{" "}
+            {authTab === "login"
+              ? "log in as a Landlord"
+              : "register a Landlord account"}{" "}
+            to proceed directly to adding your boarding house.
+          </div>
+        )}
+
+        {authSuccess ? (
+          <div className="text-center py-6">
+            <div className="w-14 h-14 rounded-full bg-[#eef2ff] text-[#162b83] flex items-center justify-center mx-auto mb-4">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+            <h3 className="font-montserrat font-bold text-xl text-[#393a47] mb-2">
+              Welcome to BoardingLK!
+            </h3>
+            <p className="font-lato text-sm text-[#626262] mb-4">
+              You have successfully{" "}
+              {authTab === "login"
+                ? "signed in"
+                : `registered as a ${user?.role || authRole}`}
+              .
+            </p>
+            {user && (
+              <div className="mb-6 p-3 rounded-lg bg-[#f8f9fc] border border-[#e5e8ef] text-xs font-lato text-[#393a47] space-y-1">
+                <div className="font-montserrat font-bold text-[#162b83]">
+                  {user.profile?.full_name || user.email}
+                </div>
+                <div className="text-[#626262]">{user.email}</div>
+                <div className="uppercase text-[10px] font-montserrat font-bold tracking-wider text-[#162b83]">
+                  Role: {user.role}
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn-mountain-primary w-full py-2.5 rounded-lg text-xs"
+            >
+              Continue
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Tabs */}
+            <div className="flex border-b border-[#e5e8ef] mb-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthTab("login");
+                  setAuthError(null);
+                }}
+                className={`flex-1 pb-3 font-montserrat font-bold text-xs uppercase tracking-wider text-center transition-colors relative ${authTab === "login"
+                  ? "text-[#162b83] after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-0.5 after:bg-[#162b83]"
+                  : "text-[#818181] hover:text-[#393a47]"
+                  }`}
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthTab("register");
+                  setAuthError(null);
+                }}
+                className={`flex-1 pb-3 font-montserrat font-bold text-xs uppercase tracking-wider text-center transition-colors relative ${authTab === "register"
+                  ? "text-[#162b83] after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-0.5 after:bg-[#162b83]"
+                  : "text-[#818181] hover:text-[#393a47]"
+                  }`}
+              >
+                Register
+              </button>
+            </div>
+
+            {authError && (
+              <div
+                role="alert"
+                className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-lato flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{authError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+              {authTab === "register" && (
+                <>
+                  <div>
+                    <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
+                      Account Type
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAuthRole("customer")}
+                        className={`py-2 text-xs font-montserrat font-semibold rounded-lg border text-center transition-all ${authRole === "customer"
+                          ? "bg-[#162b83] text-white border-[#162b83]"
+                          : "bg-[#f8f9fc] text-[#393a47] border-[#e5e8ef]"
+                          }`}
+                      >
+                        Customer (Tenant)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAuthRole("landlord")}
+                        className={`py-2 text-xs font-montserrat font-semibold rounded-lg border text-center transition-all ${authRole === "landlord"
+                          ? "bg-[#162b83] text-white border-[#162b83]"
+                          : "bg-[#f8f9fc] text-[#393a47] border-[#e5e8ef]"
+                          }`}
+                      >
+                        Landlord (Owner)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={authFullName}
+                      onChange={(e) => setAuthFullName(e.target.value)}
+                      placeholder="e.g. Kasun Perera"
+                      className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3.5 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
+                        Phone
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={authPhone}
+                        onChange={(e) => setAuthPhone(e.target.value)}
+                        placeholder="0771234567"
+                        className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
+                        NIC
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={authNic}
+                        onChange={(e) => setAuthNic(e.target.value)}
+                        placeholder="200012345678"
+                        className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
+                      />
+                    </div>
+                  </div>
+
+                  {authRole === "customer" ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
+                            Gender{" "}
+                            <span className="text-[#818181] font-normal normal-case">
+                              (optional)
+                            </span>
+                          </label>
+                          <select
+                            value={authGender}
+                            onChange={(e) =>
+                              setAuthGender(e.target.value as "" | Gender)
+                            }
+                            className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
+                          >
+                            <option value="">Prefer not to say</option>
+                            <option value="male">Male</option>
+                            <option value="female">Female</option>
+                            <option value="other">Other</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
+                            Date of Birth{" "}
+                            <span className="text-[#818181] font-normal normal-case">
+                              (opt.)
+                            </span>
+                          </label>
+                          <input
+                            type="date"
+                            value={authDob}
+                            onChange={(e) => setAuthDob(e.target.value)}
+                            className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
+                          Address{" "}
+                          <span className="text-[#818181] font-normal normal-case">
+                            (optional)
+                          </span>
+                        </label>
+                        <input
+                          type="text"
+                          value={authAddress}
+                          onChange={(e) => setAuthAddress(e.target.value)}
+                          placeholder="e.g. Colombo 07"
+                          className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3.5 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
+                        Host Description{" "}
+                        <span className="text-[#818181] font-normal normal-case">
+                          (optional)
+                        </span>
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={authDescription}
+                        onChange={(e) => setAuthDescription(e.target.value)}
+                        placeholder="e.g. Managed boarding house near Kelaniya"
+                        className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3.5 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
+                      />
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div>
+                <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3.5 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-montserrat font-bold uppercase tracking-wider text-[#393a47] mb-1">
+                  Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={authTab === "register" ? 6 : undefined}
+                  autoComplete={
+                    authTab === "login" ? "current-password" : "new-password"
+                  }
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-3.5 py-2 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
+                />
+                {authTab === "register" && (
+                  <span className="text-[11px] font-lato text-[#818181] mt-1 block">
+                    Minimum 6 characters
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full btn-mountain-primary py-3 rounded-lg text-xs mt-2 flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                {authLoading
+                  ? authTab === "login"
+                    ? "Signing In..."
+                    : "Creating Account..."
+                  : authTab === "login"
+                    ? "Sign In"
+                    : "Register Account"}
+              </button>
+            </form>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
