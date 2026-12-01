@@ -27,10 +27,10 @@ import DashboardShell, {
   type DashboardNavItem,
 } from "@/components/dashboard/DashboardShell";
 import {
-  API_BASE_URL,
   ApiError,
   boardingApi,
   catalogApi,
+  resolveMediaUrl,
   roomRentalPlanApi,
 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -44,12 +44,6 @@ import type {
   RoomRecord,
   RoomRentalPlanRecord,
 } from "@/types/dashboard";
-
-function resolveMediaUrl(url: string): string {
-  if (!url) return "";
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  return `${API_BASE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
-}
 
 export default function LandlordDashboardPage() {
   const { user, isLoading: authLoading } = useAuth();
