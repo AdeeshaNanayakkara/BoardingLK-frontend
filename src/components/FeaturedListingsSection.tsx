@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { BoardingListing } from "@/types/boarding";
 import { ApiError, listingsApi, resolveMediaUrl } from "@/lib/api";
+import SharedRoomBadges from "@/components/SharedRoomBadges";
 import type { ListingRoomItem } from "@/types/listings";
 
 interface FeaturedListingsSectionProps {
@@ -213,6 +214,12 @@ export default function FeaturedListingsSection({
                       <h3 className="font-montserrat font-bold text-base text-[#3d3234] leading-snug group-hover:text-[#162b83] transition-colors mb-2 line-clamp-1">
                         {item.boarding_house.name} — {item.room_number}
                       </h3>
+
+                      {(item.is_shared || item.locked_gender) && (
+                        <div className="mb-2.5">
+                          <SharedRoomBadges room={item} compact />
+                        </div>
+                      )}
 
                       <div className="p-2.5 rounded-lg bg-[#f8f9fc] border border-[#e5e8ef] text-[11px] font-lato text-[#626262] mb-3 space-y-1">
                         <div className="truncate">

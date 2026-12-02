@@ -57,6 +57,10 @@
             "description": "Website-wide reviews by any user, moderated by admin, public approved list for guests"
         },
         {
+            "name": "FAQs",
+            "description": "Frequently Asked Questions (public active read, admin CRUD)"
+        },
+        {
             "name": "Landlord",
             "description": "Landlord booking management & legacy stubs"
         },
@@ -560,6 +564,39 @@
                         "type": "integer",
                         "example": 1
                     },
+                    "is_shared": {
+                        "type": "boolean",
+                        "example": false,
+                        "description": "True when shared room with capacity > 1"
+                    },
+                    "max_bookable_slots": {
+                        "type": "integer",
+                        "example": 1,
+                        "description": "Concurrent booking slots (equals capacity for shared rooms, 1 otherwise)"
+                    },
+                    "occupied_slots": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 0,
+                        "description": "Peak occupied slots for requested dates (null if no dates queried)"
+                    },
+                    "remaining_slots": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 1,
+                        "description": "Remaining bookable slots for requested dates (null if no dates queried)"
+                    },
+                    "locked_gender": {
+                        "type": "string",
+                        "enum": [
+                            "male",
+                            "female",
+                            "mixed"
+                        ],
+                        "nullable": true,
+                        "example": null,
+                        "description": "Occupant gender locked by existing active bookings on shared rooms for requested dates"
+                    },
                     "description": {
                         "type": "string",
                         "nullable": true
@@ -632,6 +669,16 @@
                     "customer_id": {
                         "type": "integer",
                         "example": 1
+                    },
+                    "customer_gender": {
+                        "type": "string",
+                        "enum": [
+                            "male",
+                            "female",
+                            "other"
+                        ],
+                        "nullable": true,
+                        "example": "male"
                     },
                     "room_id": {
                         "type": "integer",
@@ -905,6 +952,87 @@
                             "hidden"
                         ],
                         "example": "approved"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "FaqObject": {
+                "type": "object",
+                "properties": {
+                    "faq_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "user_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 2
+                    },
+                    "user_email": {
+                        "type": "string",
+                        "format": "email",
+                        "nullable": true,
+                        "example": "guest@example.com",
+                        "description": "Included for landlord/admin/author only; omitted in public guest responses"
+                    },
+                    "boarding_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 1
+                    },
+                    "boarding_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "Green Villa Boarding"
+                    },
+                    "topic": {
+                        "type": "string",
+                        "example": "Are utilities included in monthly rent?"
+                    },
+                    "reply_answer": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "Yes, water and Wi-Fi are included in the monthly rent."
+                    },
+                    "replied_by_owner_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 1
+                    },
+                    "replied_by_landlord_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "Nimal Silva"
+                    },
+                    "replied_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "email_sent": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "answered",
+                            "active",
+                            "inactive"
+                        ],
+                        "example": "answered"
+                    },
+                    "display_order": {
+                        "type": "integer",
+                        "example": 0
                     },
                     "created_at": {
                         "type": "string",
@@ -3736,6 +3864,18 @@
                         }
                     },
                     {
+                        "name": "gender",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "male",
+                                "female"
+                            ]
+                        },
+                        "description": "Optional customer gender; excludes shared rooms already locked to the opposite gender for the queried dates"
+                    },
+                    {
                         "name": "min_rating",
                         "in": "query",
                         "schema": {
@@ -3858,7 +3998,7 @@
                 "tags": [
                     "Listings"
                 ],
-                "summary": "Check whether a specific room is available for a date range",
+                "summary": "Check whether a room (and shared-room slots/gender lock) is available for a date range",
                 "parameters": [
                     {
                         "name": "roomId",
@@ -3887,6 +4027,18 @@
                             "format": "date",
                             "example": "2027-01-10"
                         }
+                    },
+                    {
+                        "name": "gender",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "male",
+                                "female"
+                            ]
+                        },
+                        "description": "Optional prospective guest gender to check gender compatibility on shared rooms"
                     }
                 ],
                 "responses": {
@@ -3912,9 +4064,56 @@
                                                     "type": "string",
                                                     "example": "R101"
                                                 },
+                                                "room_type": {
+                                                    "type": "string",
+                                                    "example": "Shared Room"
+                                                },
                                                 "room_status": {
                                                     "type": "string",
                                                     "example": "available"
+                                                },
+                                                "capacity": {
+                                                    "type": "integer",
+                                                    "example": 2
+                                                },
+                                                "is_shared": {
+                                                    "type": "boolean",
+                                                    "example": true
+                                                },
+                                                "max_bookable_slots": {
+                                                    "type": "integer",
+                                                    "example": 2
+                                                },
+                                                "occupied_slots": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "remaining_slots": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "locked_gender": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "male",
+                                                        "female",
+                                                        "mixed"
+                                                    ],
+                                                    "nullable": true,
+                                                    "example": "male"
+                                                },
+                                                "requested_gender": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "male",
+                                                        "female"
+                                                    ],
+                                                    "nullable": true,
+                                                    "example": "male"
+                                                },
+                                                "gender_compatible": {
+                                                    "type": "boolean",
+                                                    "example": true
                                                 },
                                                 "check_in": {
                                                     "type": "string",
@@ -3933,6 +4132,10 @@
                                                 "conflicting_bookings": {
                                                     "type": "integer",
                                                     "example": 0
+                                                },
+                                                "overlapping_bookings_count": {
+                                                    "type": "integer",
+                                                    "example": 1
                                                 }
                                             }
                                         },
@@ -3946,7 +4149,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid date range",
+                        "description": "Invalid date range or gender parameter",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3954,8 +4157,8 @@
                                 },
                                 "example": {
                                     "success": false,
-                                    "error": "Invalid date range",
-                                    "message": "Invalid date range"
+                                    "error": "Invalid date range or gender parameter",
+                                    "message": "Invalid date range or gender parameter"
                                 }
                             }
                         }
@@ -4048,6 +4251,17 @@
                                 "daily",
                                 "weekly",
                                 "monthly"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "gender",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "male",
+                                "female"
                             ]
                         }
                     }
@@ -6747,7 +6961,7 @@
                         }
                     },
                     "400": {
-                        "description": "Validation error or inactive room/plan",
+                        "description": "Validation error, inactive room/plan, or missing male/female profile gender for shared room",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6755,8 +6969,8 @@
                                 },
                                 "example": {
                                     "success": false,
-                                    "error": "Validation error or inactive room/plan",
-                                    "message": "Validation error or inactive room/plan"
+                                    "error": "Validation error, inactive room/plan, or missing male/female profile gender for shared room",
+                                    "message": "Validation error, inactive room/plan, or missing male/female profile gender for shared room"
                                 }
                             }
                         }
@@ -6792,7 +7006,7 @@
                         }
                     },
                     "409": {
-                        "description": "Room already booked or held for selected dates",
+                        "description": "Room/shared-room full, duplicate customer booking, or shared-room gender mismatch for selected dates",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6800,8 +7014,8 @@
                                 },
                                 "example": {
                                     "success": false,
-                                    "error": "Room already booked or held for selected dates",
-                                    "message": "Room already booked or held for selected dates"
+                                    "error": "Room/shared-room full, duplicate customer booking, or shared-room gender mismatch for selected dates",
+                                    "message": "Room/shared-room full, duplicate customer booking, or shared-room gender mismatch for selected dates"
                                 }
                             }
                         }
@@ -14247,6 +14461,1856 @@
                                     "success": false,
                                     "error": "Web review not found",
                                     "message": "Web review not found"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/faqs": {
+            "get": {
+                "tags": [
+                    "FAQs"
+                ],
+                "summary": "[Public] List active/answered FAQs (no login required; admin may filter status)",
+                "parameters": [
+                    {
+                        "name": "boarding_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Optional boarding house ID filter"
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "pending",
+                                "answered",
+                                "active",
+                                "inactive",
+                                "all"
+                            ],
+                            "default": "active"
+                        },
+                        "description": "Guests see answered/active FAQs; admin may also filter pending, inactive, or all"
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Search topic, reply_answer, or boarding house name"
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 50
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "FAQs fetched successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faqs": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/FaqObject"
+                                                    }
+                                                },
+                                                "pagination": {
+                                                    "$ref": "#/components/schemas/PaginationObject"
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "FAQs fetched successfully"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Invalid query parameters",
+                                    "message": "Invalid query parameters"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only admin can filter non-public FAQs",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Only admin can filter non-public FAQs",
+                                    "message": "Only admin can filter non-public FAQs"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "FAQs",
+                    "Admin"
+                ],
+                "summary": "[Admin] Create a pre-answered FAQ item",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "topic",
+                                    "reply_answer"
+                                ],
+                                "properties": {
+                                    "topic": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "example": "How do I cancel a booking?"
+                                    },
+                                    "reply_answer": {
+                                        "type": "string",
+                                        "example": "Open My Bookings and click Cancel before check-in."
+                                    },
+                                    "answer": {
+                                        "type": "string",
+                                        "description": "Optional alias for reply_answer"
+                                    },
+                                    "boarding_id": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pending",
+                                            "answered",
+                                            "active",
+                                            "inactive"
+                                        ],
+                                        "default": "active"
+                                    },
+                                    "display_order": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "default": 0
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "FAQ created successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faq": {
+                                                    "$ref": "#/components/schemas/FaqObject"
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "FAQ created successfully"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Validation error",
+                                    "message": "Validation error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid JWT authentication token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Missing or invalid JWT authentication token",
+                                    "message": "Missing or invalid JWT authentication token"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Forbidden",
+                                    "message": "Forbidden"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/faqs/ask": {
+            "post": {
+                "tags": [
+                    "FAQs"
+                ],
+                "summary": "[Public / Any User] Submit an FAQ question with user email (optionally targeting a boarding house)",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "topic"
+                                ],
+                                "properties": {
+                                    "user_email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "student@example.com",
+                                        "description": "Required for guests; defaults to logged-in user email if omitted"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "description": "Optional alias for user_email"
+                                    },
+                                    "topic": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "example": "Is parking available for a motorbike?"
+                                    },
+                                    "question": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "description": "Optional alias for topic"
+                                    },
+                                    "boarding_id": {
+                                        "type": "integer",
+                                        "nullable": true,
+                                        "example": 1,
+                                        "description": "Optional boarding house ID so the property landlord receives and answers the question"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "FAQ question submitted successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faq": {
+                                                    "$ref": "#/components/schemas/FaqObject"
+                                                },
+                                                "landlord_notification": {
+                                                    "type": "object"
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "FAQ question submitted successfully"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Validation error",
+                                    "message": "Validation error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Boarding house not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Boarding house not found",
+                                    "message": "Boarding house not found"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/faqs/{id}/reply": {
+            "patch": {
+                "tags": [
+                    "FAQs",
+                    "Landlord",
+                    "Admin"
+                ],
+                "summary": "[Landlord/Admin] Reply to a user FAQ question and send the reply to their user_email",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "reply_answer"
+                                ],
+                                "properties": {
+                                    "reply_answer": {
+                                        "type": "string",
+                                        "example": "Yes, covered motorbike parking is available free of charge."
+                                    },
+                                    "answer": {
+                                        "type": "string",
+                                        "description": "Optional alias for reply_answer"
+                                    },
+                                    "publish": {
+                                        "type": "boolean",
+                                        "default": true,
+                                        "description": "If true, publishes status as answered; if false, keeps inactive while emailing the user"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Reply saved and email processed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faq": {
+                                                    "$ref": "#/components/schemas/FaqObject"
+                                                },
+                                                "email_delivery": {
+                                                    "type": "object"
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Reply saved and email processed"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Validation error",
+                                    "message": "Validation error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid JWT authentication token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Missing or invalid JWT authentication token",
+                                    "message": "Missing or invalid JWT authentication token"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Forbidden",
+                                    "message": "Forbidden"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "FAQ or landlord profile not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "FAQ or landlord profile not found",
+                                    "message": "FAQ or landlord profile not found"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/landlord/faqs": {
+            "get": {
+                "tags": [
+                    "Landlord",
+                    "FAQs"
+                ],
+                "summary": "[Landlord] List FAQ questions for own boarding houses (and general unanswered FAQs)",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "pending",
+                                "answered",
+                                "active",
+                                "inactive",
+                                "all"
+                            ],
+                            "default": "all"
+                        }
+                    },
+                    {
+                        "name": "boarding_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "scope",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "property_only"
+                            ],
+                            "default": "all"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 50
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Landlord FAQs fetched successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faqs": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/FaqObject"
+                                                    }
+                                                },
+                                                "pagination": {
+                                                    "$ref": "#/components/schemas/PaginationObject"
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Landlord FAQs fetched successfully"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Invalid query parameters",
+                                    "message": "Invalid query parameters"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid JWT authentication token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Missing or invalid JWT authentication token",
+                                    "message": "Missing or invalid JWT authentication token"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Forbidden",
+                                    "message": "Forbidden"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/landlord/faqs/{id}/reply": {
+            "patch": {
+                "tags": [
+                    "Landlord",
+                    "FAQs"
+                ],
+                "summary": "[Landlord] Reply to a user FAQ question via email (alias of PATCH /api/faqs/{id}/reply)",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "reply_answer"
+                                ],
+                                "properties": {
+                                    "reply_answer": {
+                                        "type": "string"
+                                    },
+                                    "answer": {
+                                        "type": "string"
+                                    },
+                                    "publish": {
+                                        "type": "boolean",
+                                        "default": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Reply saved and email processed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faq": {
+                                                    "$ref": "#/components/schemas/FaqObject"
+                                                },
+                                                "email_delivery": {
+                                                    "type": "object"
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Reply saved and email processed"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Validation error",
+                                    "message": "Validation error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid JWT authentication token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Missing or invalid JWT authentication token",
+                                    "message": "Missing or invalid JWT authentication token"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Forbidden",
+                                    "message": "Forbidden"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "FAQ or landlord profile not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "FAQ or landlord profile not found",
+                                    "message": "FAQ or landlord profile not found"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/faqs/{id}": {
+            "get": {
+                "tags": [
+                    "FAQs"
+                ],
+                "summary": "[Public] Get a single active FAQ by ID (admin can also view inactive)",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "FAQ fetched successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faq": {
+                                                    "$ref": "#/components/schemas/FaqObject"
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "FAQ fetched successfully"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only active FAQs are publicly visible",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Only active FAQs are publicly visible",
+                                    "message": "Only active FAQs are publicly visible"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "FAQ not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "FAQ not found",
+                                    "message": "FAQ not found"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "FAQs",
+                    "Admin"
+                ],
+                "summary": "[Admin] Update an FAQ topic, reply_answer, status, or display_order",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "topic": {
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "reply_answer": {
+                                        "type": "string"
+                                    },
+                                    "answer": {
+                                        "type": "string",
+                                        "description": "Optional alias for reply_answer"
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pending",
+                                            "answered",
+                                            "active",
+                                            "inactive"
+                                        ]
+                                    },
+                                    "display_order": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "FAQ updated successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faq": {
+                                                    "$ref": "#/components/schemas/FaqObject"
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "FAQ updated successfully"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Validation error",
+                                    "message": "Validation error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid JWT authentication token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Missing or invalid JWT authentication token",
+                                    "message": "Missing or invalid JWT authentication token"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Forbidden",
+                                    "message": "Forbidden"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "FAQ not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "FAQ not found",
+                                    "message": "FAQ not found"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "FAQs",
+                    "Admin"
+                ],
+                "summary": "[Admin] Delete an FAQ item",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "FAQ deleted successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faq_id": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "FAQ deleted successfully"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid JWT authentication token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Missing or invalid JWT authentication token",
+                                    "message": "Missing or invalid JWT authentication token"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Forbidden",
+                                    "message": "Forbidden"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "FAQ not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "FAQ not found",
+                                    "message": "FAQ not found"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/faqs": {
+            "get": {
+                "tags": [
+                    "Admin",
+                    "FAQs"
+                ],
+                "summary": "[Admin] List all FAQs (active and inactive)",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "pending",
+                                "answered",
+                                "active",
+                                "inactive",
+                                "all"
+                            ],
+                            "default": "all"
+                        }
+                    },
+                    {
+                        "name": "boarding_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 50
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "FAQs fetched successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faqs": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/FaqObject"
+                                                    }
+                                                },
+                                                "pagination": {
+                                                    "$ref": "#/components/schemas/PaginationObject"
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "FAQs fetched successfully"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Invalid query parameters",
+                                    "message": "Invalid query parameters"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid JWT authentication token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Missing or invalid JWT authentication token",
+                                    "message": "Missing or invalid JWT authentication token"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Forbidden",
+                                    "message": "Forbidden"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Admin",
+                    "FAQs"
+                ],
+                "summary": "[Admin] Create a new FAQ item (alias of POST /api/faqs)",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "topic",
+                                    "reply_answer"
+                                ],
+                                "properties": {
+                                    "topic": {
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "reply_answer": {
+                                        "type": "string"
+                                    },
+                                    "answer": {
+                                        "type": "string"
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pending",
+                                            "answered",
+                                            "active",
+                                            "inactive"
+                                        ],
+                                        "default": "active"
+                                    },
+                                    "display_order": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "default": 0
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "FAQ created successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faq": {
+                                                    "$ref": "#/components/schemas/FaqObject"
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "FAQ created successfully"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Validation error",
+                                    "message": "Validation error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid JWT authentication token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Missing or invalid JWT authentication token",
+                                    "message": "Missing or invalid JWT authentication token"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Forbidden",
+                                    "message": "Forbidden"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/faqs/{id}": {
+            "patch": {
+                "tags": [
+                    "Admin",
+                    "FAQs"
+                ],
+                "summary": "[Admin] Update an FAQ item (alias of PATCH /api/faqs/{id})",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "topic": {
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "reply_answer": {
+                                        "type": "string"
+                                    },
+                                    "answer": {
+                                        "type": "string"
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pending",
+                                            "answered",
+                                            "active",
+                                            "inactive"
+                                        ]
+                                    },
+                                    "display_order": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "FAQ updated successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faq": {
+                                                    "$ref": "#/components/schemas/FaqObject"
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "FAQ updated successfully"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Validation error",
+                                    "message": "Validation error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid JWT authentication token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Missing or invalid JWT authentication token",
+                                    "message": "Missing or invalid JWT authentication token"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Forbidden",
+                                    "message": "Forbidden"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "FAQ not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "FAQ not found",
+                                    "message": "FAQ not found"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Internal server error",
+                                    "message": "Internal server error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Admin",
+                    "FAQs"
+                ],
+                "summary": "[Admin] Delete an FAQ item (alias of DELETE /api/faqs/{id})",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "FAQ deleted successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "faq_id": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                }
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "FAQ deleted successfully"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid JWT authentication token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Missing or invalid JWT authentication token",
+                                    "message": "Missing or invalid JWT authentication token"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "Forbidden",
+                                    "message": "Forbidden"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "FAQ not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "error": "FAQ not found",
+                                    "message": "FAQ not found"
                                 }
                             }
                         }

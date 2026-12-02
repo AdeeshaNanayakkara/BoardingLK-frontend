@@ -399,6 +399,11 @@ export default function CustomerDashboardPage() {
                             {bk.latest_payment_status && (
                               <StatusBadge status={bk.latest_payment_status} />
                             )}
+                            {bk.customer_gender && (
+                              <span className="px-2 py-0.5 rounded bg-[#f0f3ff] text-[#162b83] font-montserrat font-bold uppercase text-[10px]">
+                                {bk.customer_gender}
+                              </span>
+                            )}
                           </div>
                           <div className="font-montserrat font-bold text-sm text-[#3d3234]">
                             {bk.boarding_name || `Boarding #${bk.boarding_id}`} •{" "}

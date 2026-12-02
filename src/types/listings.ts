@@ -1,3 +1,4 @@
+import type { Gender } from "@/types/auth";
 import type {
   PaginationMeta,
   RoomImageRecord,
@@ -7,6 +8,8 @@ import type {
 export type DurationType = "daily" | "weekly" | "monthly";
 export type SortOption = "newest" | "price_asc" | "price_desc" | "rating_desc";
 export type PaymentMethod = "cash" | "card" | "bank_transfer" | "online";
+export type BookingGender = "male" | "female";
+export type LockedGender = "male" | "female" | "mixed";
 
 export interface ListingBoardingSummary {
   boarding_id: number;
@@ -30,6 +33,11 @@ export interface ListingRoomItem {
   room_number: string;
   room_type: string;
   capacity: number;
+  is_shared?: boolean;
+  max_bookable_slots?: number;
+  occupied_slots?: number | null;
+  remaining_slots?: number | null;
+  locked_gender?: LockedGender | null;
   description?: string | null;
   status: "available" | "occupied" | "maintenance";
   min_price?: number | string | null;
@@ -51,6 +59,7 @@ export interface ListingsQueryParams {
   min_price?: number;
   max_price?: number;
   min_capacity?: number;
+  gender?: BookingGender;
   min_rating?: number;
   search?: string;
   sort?: SortOption;
@@ -70,11 +79,21 @@ export interface ListingDetailResponse {
 export interface RoomAvailabilityResponse {
   room_id: number;
   room_number: string;
+  room_type?: string;
   room_status: string;
+  capacity?: number;
+  is_shared?: boolean;
+  max_bookable_slots?: number;
+  occupied_slots?: number | null;
+  remaining_slots?: number | null;
+  locked_gender?: LockedGender | null;
+  requested_gender?: BookingGender | null;
+  gender_compatible?: boolean;
   check_in: string;
   check_out: string;
   available: boolean;
   conflicting_bookings: number;
+  overlapping_bookings_count?: number;
 }
 
 export interface BoardingReviewSummary {
@@ -99,6 +118,7 @@ export interface PublicReviewItem {
 export interface BookingRecord {
   booking_id: number;
   customer_id: number;
+  customer_gender?: Gender | null;
   room_id: number;
   room_rental_plan_id: number;
   booking_date?: string;

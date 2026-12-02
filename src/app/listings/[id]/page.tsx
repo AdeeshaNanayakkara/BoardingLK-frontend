@@ -27,6 +27,8 @@ import {
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import Modals from "@/components/Modals";
+import AccountModal from "@/components/AccountModal";
+import SharedRoomBadges from "@/components/SharedRoomBadges";
 import { useAuth } from "@/context/AuthContext";
 import {
   ApiError,
@@ -35,9 +37,11 @@ import {
   resolveMediaUrl,
   reviewsApi,
 } from "@/lib/api";
+import type { CustomerProfile } from "@/types/auth";
 import type { InvoiceRecord } from "@/types/dashboard";
 import type {
   BoardingReviewSummary,
+  BookingGender,
   BookingRecord,
   ListingBoardingSummary,
   ListingRoomItem,
@@ -57,16 +61,32 @@ function ListingDetailContent() {
 
   const { user, isAuthenticated } = useAuth();
 
-  // Navbar / Auth Modals
+  // Navbar / Auth / Account Modals
   const [authModal, setAuthModal] = useState<{
     isOpen: boolean;
     tab: "login" | "register";
   } | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [infoModal, setInfoModal] = useState<{
     isOpen: boolean;
     title: string;
     content: string;
   } | null>(null);
+
+  const rawProfileGender =
+    user?.role === "customer"
+      ? (user.profile as CustomerProfile | null)?.gender
+      : undefined;
+  const customerGender: BookingGender | undefined =
+    rawProfileGender === "male" || rawProfileGender === "female"
+      ? rawProfileGender
+      : undefined;
+  const queryGenderParam = searchParams.get("gender");
+  const queryGender: BookingGender | undefined =
+    queryGenderParam === "male" || queryGenderParam === "female"
+      ? queryGenderParam
+      : undefined;
+  const effectiveGender = customerGender || queryGender;
 
   // Listing & Reviews State
   const [loading, setLoading] = useState(true);
@@ -99,6 +119,7 @@ function ListingDetailContent() {
   const [notes, setNotes] = useState("");
   const [submittingBooking, setSubmittingBooking] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
+  const [needsGenderUpdate, setNeedsGenderUpdate] = useState(false);
 
   // Active Created Booking & Invoice (30-min hold -> Pay & Auto-confirm)
   const [createdBooking, setCreatedBooking] = useState<BookingRecord | null>(
@@ -135,6 +156,7 @@ function ListingDetailContent() {
               initialCheckIn && initialCheckOut ? initialCheckOut : undefined,
             category_id: initialCategoryId,
             plan_id: initialPlanId,
+            gender: effectiveGender,
           }),
           reviewsApi.getByBoarding(boardingId).catch(() => null),
         ]);
@@ -189,6 +211,7 @@ function ListingDetailContent() {
     initialCheckOut,
     initialCategoryId,
     initialPlanId,
+    effectiveGender,
   ]);
 
   const selectedRoom =
@@ -207,6 +230,7 @@ function ListingDetailContent() {
     setAvailability(null);
     setAvailError(null);
     setBookingError(null);
+    setNeedsGenderUpdate(false);
     const firstPlan = room.rental_plans?.[0];
     setSelectedPlanId(firstPlan ? firstPlan.room_rental_plan_id : null);
   };
@@ -229,7 +253,8 @@ function ListingDetailContent() {
         const res = await listingsApi.checkAvailability(
           roomId,
           inDate,
-          outDate
+          outDate,
+          effectiveGender
         );
         setAvailability(res.data);
       } catch (err) {
@@ -243,7 +268,7 @@ function ListingDetailContent() {
         setCheckingAvail(false);
       }
     },
-    []
+    [effectiveGender]
   );
 
   // Auto-check availability when room + valid date pair are present
@@ -255,7 +280,8 @@ function ListingDetailContent() {
         const res = await listingsApi.checkAvailability(
           selectedRoom.room_id,
           checkIn,
-          checkOut
+          checkOut,
+          effectiveGender
         );
         if (!active) return;
         setAvailability(res.data);
@@ -273,7 +299,7 @@ function ListingDetailContent() {
     return () => {
       active = false;
     };
-  }, [selectedRoom, checkIn, checkOut]);
+  }, [selectedRoom, checkIn, checkOut, effectiveGender]);
 
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -304,6 +330,7 @@ function ListingDetailContent() {
 
     setSubmittingBooking(true);
     setBookingError(null);
+    setNeedsGenderUpdate(false);
     try {
       const res = await bookingsApi.create({
         room_rental_plan_id: activePlan.room_rental_plan_id,
@@ -318,15 +345,22 @@ function ListingDetailContent() {
       setCreatedInvoice(res.data.invoice);
       setPaymentDone(res.data.invoice?.payment_status === "paid");
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setBookingError(
-          err.message ||
-            "Room already booked or held for selected dates. Please choose different dates."
-        );
+      if (err instanceof ApiError) {
+        setBookingError(err.message);
+        if (err.status === 400 && /gender/i.test(err.message)) {
+          setNeedsGenderUpdate(true);
+        }
+        if (
+          err.status === 409 &&
+          selectedRoom &&
+          checkIn &&
+          checkOut &&
+          checkOut > checkIn
+        ) {
+          void handleCheckAvailability(selectedRoom.room_id, checkIn, checkOut);
+        }
       } else {
-        setBookingError(
-          err instanceof ApiError ? err.message : "Failed to create booking."
-        );
+        setBookingError("Failed to create booking.");
       }
     } finally {
       setSubmittingBooking(false);
@@ -370,6 +404,7 @@ function ListingDetailContent() {
       <Navbar
         solid
         onOpenAuth={(tab) => setAuthModal({ isOpen: true, tab })}
+        onOpenAccount={() => setAccountOpen(true)}
       />
 
       <main className="flex-1 pt-24 pb-16 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
@@ -485,6 +520,13 @@ function ListingDetailContent() {
                           {r.room_type} • {r.capacity}{" "}
                           {r.capacity === 1 ? "person" : "persons"}
                         </div>
+                        {(r.is_shared ||
+                          r.locked_gender ||
+                          r.remaining_slots !== undefined) && (
+                          <div className="mt-1.5">
+                            <SharedRoomBadges room={r} compact />
+                          </div>
+                        )}
                       </button>
                     );
                   })}
@@ -587,6 +629,26 @@ function ListingDetailContent() {
                           {selectedRoom.capacity === 1 ? "Person" : "Persons"}
                         </span>
                       </div>
+                      <SharedRoomBadges
+                        room={{
+                          capacity:
+                            availability?.capacity ?? selectedRoom.capacity,
+                          is_shared:
+                            availability?.is_shared ?? selectedRoom.is_shared,
+                          max_bookable_slots:
+                            availability?.max_bookable_slots ??
+                            selectedRoom.max_bookable_slots,
+                          occupied_slots:
+                            availability?.occupied_slots ??
+                            selectedRoom.occupied_slots,
+                          remaining_slots:
+                            availability?.remaining_slots ??
+                            selectedRoom.remaining_slots,
+                          locked_gender:
+                            availability?.locked_gender ??
+                            selectedRoom.locked_gender,
+                        }}
+                      />
                       {selectedRoom.description && (
                         <p className="text-sm font-lato text-[#626262] leading-relaxed">
                           {selectedRoom.description}
@@ -747,33 +809,72 @@ function ListingDetailContent() {
                       </div>
                     )}
 
-                    {availability && (
-                      <div
-                        className={`p-3 rounded-xl border text-xs font-lato flex items-start gap-2 ${
-                          availability.available
-                            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                            : "bg-red-50 border-red-200 text-red-700"
-                        }`}
-                      >
-                        {availability.available ? (
-                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                        ) : (
-                          <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                        )}
-                        <div>
-                          <div className="font-montserrat font-bold">
-                            {availability.available
-                              ? `Room ${availability.room_number} is Available!`
-                              : `Room ${availability.room_number} is Not Available`}
-                          </div>
-                          <div>
-                            {availability.check_in} → {availability.check_out}{" "}
-                            {!availability.available &&
-                              `(${availability.conflicting_bookings} conflict)`}
+                    {availability && (() => {
+                      const genderMismatch =
+                        availability.gender_compatible === false;
+                      const isBookable =
+                        availability.available && !genderMismatch;
+                      const totalBeds =
+                        availability.max_bookable_slots ??
+                        availability.capacity ??
+                        selectedRoom.capacity;
+
+                      return (
+                        <div
+                          className={`p-3 rounded-xl border text-xs font-lato flex items-start gap-2 ${
+                            isBookable
+                              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                              : "bg-red-50 border-red-200 text-red-700"
+                          }`}
+                        >
+                          {isBookable ? (
+                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                          ) : (
+                            <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                          )}
+                          <div className="space-y-1">
+                            <div className="font-montserrat font-bold">
+                              {genderMismatch
+                                ? `Gender Lock Conflict (${
+                                    availability.locked_gender === "male"
+                                      ? "Male Only"
+                                      : "Female Only"
+                                  })`
+                                : availability.available
+                                ? `Room ${availability.room_number} is Available!`
+                                : availability.is_shared &&
+                                  availability.remaining_slots === 0
+                                ? `Shared Room Full (0 of ${totalBeds} beds left)`
+                                : `Room ${availability.room_number} is Not Available`}
+                            </div>
+                            <div>
+                              {availability.check_in} → {availability.check_out}
+                              {availability.is_shared &&
+                              typeof availability.remaining_slots === "number"
+                                ? ` • ${availability.remaining_slots} of ${totalBeds} beds left`
+                                : !availability.available
+                                ? ` (${availability.conflicting_bookings} conflict)`
+                                : ""}
+                            </div>
+                            {availability.locked_gender && (
+                              <div className="font-semibold">
+                                Current stay locked to{" "}
+                                {availability.locked_gender === "male"
+                                  ? "Male"
+                                  : availability.locked_gender === "female"
+                                  ? "Female"
+                                  : "Mixed"}{" "}
+                                guests
+                                {genderMismatch &&
+                                  availability.requested_gender &&
+                                  ` (your profile gender: ${availability.requested_gender})`}
+                                .
+                              </div>
+                            )}
                           </div>
                         </div>
-                      </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -1097,13 +1198,46 @@ function ListingDetailContent() {
                           </div>
                         </div>
 
+                        {isAuthenticated &&
+                          user?.role === "customer" &&
+                          selectedRoom.is_shared &&
+                          !customerGender && (
+                            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-lato space-y-2">
+                              <div>
+                                <strong>Profile Gender Required:</strong> Shared
+                                rooms require a{" "}
+                                <strong>Male or Female</strong> gender on your
+                                customer profile to enforce same-gender room
+                                locks.
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setAccountOpen(true)}
+                                className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-[11px] font-montserrat font-bold uppercase"
+                              >
+                                Set Gender in Profile
+                              </button>
+                            </div>
+                          )}
+
                         {bookingError && (
                           <div
                             role="alert"
-                            className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-lato flex items-start gap-2"
+                            className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-lato space-y-2"
                           >
-                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                            <span>{bookingError}</span>
+                            <div className="flex items-start gap-2">
+                              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                              <span>{bookingError}</span>
+                            </div>
+                            {needsGenderUpdate && isAuthenticated && (
+                              <button
+                                type="button"
+                                onClick={() => setAccountOpen(true)}
+                                className="px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-[11px] font-montserrat font-bold uppercase"
+                              >
+                                Update Gender on Profile
+                              </button>
+                            )}
                           </div>
                         )}
 
@@ -1147,7 +1281,8 @@ function ListingDetailContent() {
                             disabled={
                               submittingBooking ||
                               !activePlan ||
-                              availability?.available === false
+                              availability?.available === false ||
+                              availability?.gender_compatible === false
                             }
                             className="w-full btn-mountain-primary py-3 rounded-xl text-xs flex items-center justify-center gap-2 disabled:opacity-60"
                           >
@@ -1188,6 +1323,14 @@ function ListingDetailContent() {
         onCloseSearchExplorer={() => {}}
         infoModal={infoModal}
         onCloseInfoModal={() => setInfoModal(null)}
+      />
+
+      <AccountModal
+        isOpen={accountOpen}
+        onClose={() => {
+          setAccountOpen(false);
+          setNeedsGenderUpdate(false);
+        }}
       />
     </div>
   );

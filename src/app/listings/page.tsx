@@ -21,6 +21,7 @@ import {
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import Modals, { type AuthModalState } from "@/components/Modals";
+import SharedRoomBadges from "@/components/SharedRoomBadges";
 import { useAuth } from "@/context/AuthContext";
 import {
   ApiError,
@@ -28,8 +29,10 @@ import {
   listingsApi,
   resolveMediaUrl,
 } from "@/lib/api";
+import type { CustomerProfile } from "@/types/auth";
 import type { CategoryRecord, PaginationMeta, RentalPlanRecord } from "@/types/dashboard";
 import type {
+  BookingGender,
   DurationType,
   ListingRoomItem,
   SortOption,
@@ -92,6 +95,27 @@ function ListingsContent() {
   const [minRating, setMinRating] = useState(
     searchParams.get("min_rating") || ""
   );
+  const profileGender =
+    user?.role === "customer"
+      ? (user.profile as CustomerProfile | null)?.gender
+      : undefined;
+  const customerGender: "" | BookingGender =
+    profileGender === "male" || profileGender === "female"
+      ? profileGender
+      : "";
+  const [genderFilter, setGenderFilter] = useState<
+    "auto" | "all" | BookingGender
+  >(() => {
+    const g = searchParams.get("gender");
+    if (g === "male" || g === "female") return g;
+    return "auto";
+  });
+  const effectiveGender: BookingGender | undefined =
+    genderFilter === "male" || genderFilter === "female"
+      ? genderFilter
+      : genderFilter === "auto" && customerGender
+      ? customerGender
+      : undefined;
   const [sort, setSort] = useState<SortOption>(
     (searchParams.get("sort") as SortOption) || "newest"
   );
@@ -157,6 +181,7 @@ function ListingsContent() {
           min_price: minPrice ? Number(minPrice) : undefined,
           max_price: maxPrice ? Number(maxPrice) : undefined,
           min_capacity: minCapacity ? Number(minCapacity) : undefined,
+          gender: effectiveGender,
           min_rating: minRating ? Number(minRating) : undefined,
           search: search.trim() || undefined,
           sort,
@@ -193,6 +218,7 @@ function ListingsContent() {
     minPrice,
     maxPrice,
     minCapacity,
+    effectiveGender,
     minRating,
     search,
     sort,
@@ -214,6 +240,7 @@ function ListingsContent() {
     if (minPrice) qs.set("min_price", minPrice);
     if (maxPrice) qs.set("max_price", maxPrice);
     if (minCapacity) qs.set("min_capacity", minCapacity);
+    if (effectiveGender) qs.set("gender", effectiveGender);
     if (minRating) qs.set("min_rating", minRating);
     if (sort && sort !== "newest") qs.set("sort", sort);
     if (page > 1) qs.set("page", String(page));
@@ -233,6 +260,7 @@ function ListingsContent() {
     minPrice,
     maxPrice,
     minCapacity,
+    effectiveGender,
     minRating,
     sort,
     page,
@@ -249,6 +277,7 @@ function ListingsContent() {
     setMinPrice("");
     setMaxPrice("");
     setMinCapacity("");
+    setGenderFilter("auto");
     setMinRating("");
     setSort("newest");
     setPage(1);
@@ -337,6 +366,17 @@ function ListingsContent() {
       },
     });
   }
+  if (effectiveGender) {
+    activeChips.push({
+      label: `Gender: ${
+        effectiveGender === "male" ? "Male compatible" : "Female compatible"
+      }`,
+      onClear: () => {
+        setGenderFilter("all");
+        setPage(1);
+      },
+    });
+  }
   if (minRating) {
     activeChips.push({
       label: `${minRating}+ ★`,
@@ -356,6 +396,7 @@ function ListingsContent() {
     }
     if (categoryId) qs.set("category_id", categoryId);
     if (planId) qs.set("plan_id", planId);
+    if (effectiveGender) qs.set("gender", effectiveGender);
     return `/listings/${item.boarding_house.boarding_id}?${qs.toString()}`;
   };
 
@@ -562,6 +603,28 @@ function ListingsContent() {
             <option value="3">3.0+ ★</option>
             <option value="4">4.0+ ★</option>
             <option value="4.5">4.5+ ★</option>
+          </select>
+
+          {/* Gender Compatibility Filter (Shared Rooms) */}
+          <select
+            value={genderFilter}
+            onChange={(e) => {
+              setGenderFilter(e.target.value as "auto" | "all" | BookingGender);
+              setPage(1);
+            }}
+            aria-label="Gender compatibility filter"
+            className="bg-[#f8f9fc] border border-[#e5e8ef] rounded-lg px-2.5 py-1.5 text-xs font-lato focus:bg-white focus:outline-none focus:border-[#162b83]"
+          >
+            {customerGender ? (
+              <option value="auto">
+                Match Profile ({customerGender === "male" ? "Male" : "Female"})
+              </option>
+            ) : (
+              <option value="auto">All Genders</option>
+            )}
+            {customerGender && <option value="all">All Genders</option>}
+            <option value="male">Male Only / Compatible</option>
+            <option value="female">Female Only / Compatible</option>
           </select>
         </div>
 
@@ -854,6 +917,14 @@ function ListingsContent() {
                             <p className="text-xs font-lato text-[#626262] line-clamp-1 mt-0.5">
                               {item.boarding_house.address}
                             </p>
+
+                            {(item.is_shared ||
+                              item.locked_gender ||
+                              item.remaining_slots !== undefined) && (
+                              <div className="mt-2.5">
+                                <SharedRoomBadges room={item} compact />
+                              </div>
+                            )}
 
                             {item.rental_plans && item.rental_plans.length > 0 && (
                               <div className="flex flex-wrap gap-1.5 mt-3">

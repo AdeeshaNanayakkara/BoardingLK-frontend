@@ -24,6 +24,7 @@ import type {
 } from "@/types/dashboard";
 import type {
   BoardingReviewSummary,
+  BookingGender,
   BookingRecord,
   CreateBookingPayload,
   ListingDetailResponse,
@@ -853,6 +854,7 @@ export const listingsApi = {
     if (params?.min_capacity !== undefined) {
       qs.set("min_capacity", String(params.min_capacity));
     }
+    if (params?.gender) qs.set("gender", params.gender);
     if (params?.min_rating !== undefined) {
       qs.set("min_rating", String(params.min_rating));
     }
@@ -875,6 +877,7 @@ export const listingsApi = {
       category_id?: number;
       plan_id?: number;
       duration_type?: string;
+      gender?: BookingGender;
     }
   ) {
     const qs = new URLSearchParams();
@@ -887,6 +890,7 @@ export const listingsApi = {
       qs.set("plan_id", String(params.plan_id));
     }
     if (params?.duration_type) qs.set("duration_type", params.duration_type);
+    if (params?.gender) qs.set("gender", params.gender);
     const query = qs.toString() ? `?${qs.toString()}` : "";
     return apiRequest<ApiSuccessResponse<ListingDetailResponse>>(
       `/api/listings/${boardingId}${query}`,
@@ -894,8 +898,14 @@ export const listingsApi = {
     );
   },
 
-  checkAvailability(roomId: number, check_in: string, check_out: string) {
+  checkAvailability(
+    roomId: number,
+    check_in: string,
+    check_out: string,
+    gender?: BookingGender
+  ) {
     const qs = new URLSearchParams({ check_in, check_out });
+    if (gender) qs.set("gender", gender);
     return apiRequest<ApiSuccessResponse<RoomAvailabilityResponse>>(
       `/api/listings/rooms/${roomId}/availability?${qs.toString()}`,
       { token: null }
